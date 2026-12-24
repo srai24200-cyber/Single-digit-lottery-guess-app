@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pattern Guesser</title>
+<style>
+body{font-family:sans-serif;max-width:520px;margin:30px auto;padding:0 12px}
+input{font-size:16px;padding:6px;width:90px}
+button{font-size:16px;padding:8px 14px;margin:6px 4px 0 0}
+.box{margin-top:16px;padding:10px;border:1px solid #ccc;border-radius:6px}
+table{border-collapse:collapse;margin-top:16px;width:100%}
+td{border:1px solid #ccc;text-align:center;padding:6px 0;font-size:14px}
+.hi{background:#9be29b;font-weight:bold}
+.lo{background:#f4a3a3}
+.last{outline:3px solid #333}
+</style>
+</head>
+<body>
+<h2>Pattern Guesser</h2>
+<p>Enter 10 to 30 draws (0 to 99) once, separated by spaces or commas. After that, just add each new number.</p>
+<textarea id="inp" style="width:100%;height:80px;font-size:16px"></textarea><br>
+<button onclick="loadAll()">Load draws</button>
+<div class="box">
+<b>Add new draw:</b><br>
+<input id="one" type="number" min="0" max="99">
+<button onclick="addOne()">Add</button>
+<button onclick="undo()">Remove last</button>
+<button onclick="clearAll()">Clear all</button>
+</div>
+<p id="status"></p>
+<button onclick="step(1)">&larr; Older</button>
+<button onclick="step(-1)">Newer &rarr;</button>
+<p>Green = most logical next numbers. Red = least logical. Black outline = latest draw in that view.</p>
+<table id="grid"></table>
+<div class="box"><b>Most logical next numbers:</b><div id="hi"></div></div>
+<div class="box"><b>Least logical next numbers:</b><div id="lo"></div></div>
+<script>
+var KEY='patternDraws', MAXW=30, MAXBACK=10;
+var draws=JSON.parse(localStorage.getItem(KEY)||'[]');
+var back=0;
+function save(){localStorage.setItem(KEY,JSON.stringify(draws));}
+function parse(t){
+  return t.split(/[\s,]+/).filter(function(x){return x!==''}).map(Number)
+    .filter(function(x){return x>=0&&x<=99&&x%1===0});
+}
+function loadAll(){
+  var d=parse(document.getElementById('inp').value);
+  if(d.length<10){alert('Enter at least 10 numbers');return;}
+  draws=d;back=0;save();render();
+}
+function addOne(){
+  var el=document.getElementById('one'), v=el.value;
+  if(v===''){return;}
+  v=Number(v);
+  if(v<0||v>99||v%1!==0){alert('Enter a whole number from 0 to 99');return;}
+  draws.push(v);back=0;save();el.value='';render();
+}
+function undo(){draws.pop();back=0;save();render();}
+function clearAll(){if(confirm('Delete all saved draws?')){draws=[];back=0;save();render();}}
+function step(k){
+  var nb=back+k;
+  if(nb<0||nb>MAXBACK||draws.length-nb<3){return;}
+  back=nb;render();
+}
+function compute(d){
+  var rf=Array(10).fill(0),cf=Array(10).fill(0),rt=[],ct=[];
+  for(var i=0;i<10;i++){rt.push(Array(10).fill(0));ct.push(Array(10).fill(0));}
+  for(var i=0;i<d.length;i++){
+    var r=Math.floor(d[i]/10),c=d[i]%10;
+    rf[r]++;cf[c]++;
+    if(i>0){var pr=Math.floor(d[i-1]/10),pc=d[i-1]%10;rt[pr][r]++;ct[pc][c]++;}
+  }
+  var last=d[d.length-1],lr=Math.floor(last/10),lc=last%10,scores=[];
+  for(var n=0;n<100;n++){
+    var r=Math.floor(n/10),c=n%10;
+    scores.push({n:n,s:rf[r]+cf[c]+2*(rt[lr][r]+ct[lc][c])});
+  }
+  var sorted=scores.slice().sort(function(a,b){return b.s-a.s||a.n-b.n});
+  return {last:last,top:sorted.slice(0,10).map(function(x){return x.n}),bottom:sorted.slice(-10).map(function(x){return x.n})};
+}
+function render(){
+  var st=document.getElementById('status');
+  if(draws.length<3){
+    st.innerText='Saved draws: '+draws.length+'. Load at least 10.';
+    document.getElementById('grid').innerHTML='';
+    document.getElementById('hi').innerText='';
+    document.getElementById('lo').innerText='';
+    return;
+  }
+  var end=draws.length-back;
+  var win=draws.slice(Math.max(0,end-MAXW),end);
+  var res=compute(win);
+  st.innerText='Saved draws: '+draws.length+'. Viewing '+(back===0?'latest':back+' step(s) back')+', using '+win.length+' draws.';
+  var html='';
+  for(var r=0;r<10;r++){
+    html+='<tr>';
+    for(var c=0;c<10;c++){
+      var n=r*10+c,cls='';
+      if(res.top.indexOf(n)>=0)cls='hi';
+      else if(res.bottom.indexOf(n)>=0)cls='lo';
+      if(n===res.last)cls+=' last';
+      html+='<td class="'+cls+'">'+n+'</td>';
+    }
+    html+='</tr>';
+  }
+  document.getElementById('grid').innerHTML=html;
+  document.getElementById('hi').innerText=res.top.slice(0,5).join(', ');
+  document.getElementById('lo').innerText=res.bottom.slice().reverse().slice(0,5).join(', ');
+}
+render();
+</script>
+</body>
+</html>
